@@ -15,8 +15,10 @@ import {
 import type {
   ActivePiece,
   ClearEffect,
+  ClearedRowInfo,
   EngineSnapshot,
   GameEvent,
+  GridPoint,
   Hand,
   HandState,
   LockedCell,
@@ -26,14 +28,26 @@ import type {
   Rotation,
   SavedRun,
   Settings,
-  Stats
+  Stats,
+  SyncWindowState
 } from "./types";
 
 type Collision = "board" | "piece" | null;
 type Cell = LockedCell | null;
 
-const otherHand = (hand: Hand): Hand => hand === "left" ? "right" : "left";
-const clampRotation = (rotation: number): Rotation => ((rotation + 4) % 4) as Rotation;
+const otherHand = (hand: Hand): Hand => (hand === "left" ? "right" : "left");
+const clampRotation = (rotation: number): Rotation => (((rotation + 4) % 4) as Rotation);
+
+function centroidOf(points: GridPoint[]): GridPoint {
+  if (!points.length) return { x: 5, y: 14 };
+  let sx = 0;
+  let sy = 0;
+  for (const point of points) {
+    sx += point.x;
+    sy += point.y;
+  }
+  return { x: sx / points.length + 0.5, y: sy / points.length + 0.5 };
+}
 
 export class DuoEngine {
   settings: Settings;
@@ -47,8 +61,12 @@ export class DuoEngine {
   randomSides = false;
   teamSyncs = 0;
   pausedAt = 0;
+  maxCombo = 0;
+  stateVersion = 0;
+  lastLockCentroid: Record<Hand, GridPoint | null> = { left: null, right: null };
   private pieceId = 0;
   private cellId = 0;
+  private lastNow = 0;
 
   constructor(settings: Settings) {
     this.settings = { ...settings };
@@ -57,7 +75,16 @@ export class DuoEngine {
   }
 
   private freshStats(startedAt: number): Stats {
-    return { score: 0, lines: 0, level: 1, combo: -1, backToBack: false, startedAt, elapsed: 0, sprintFinishedAt: null };
+    return {
+      score: 0,
+      lines: 0,
+      level: 1,
+      combo: -1,
+      backToBack: false,
+      startedAt,
+      elapsed: 0,
+      sprintFinishedAt: null
+    };
   }
 
   private freshHand(hand: Hand): HandState {
@@ -85,7 +112,39 @@ export class DuoEngine {
     return this.settings.boardWidth;
   }
 
-  snapshot(): EngineSnapshot {
+  dangerLevel(): number {
+    let highestVisible = VISIBLE_ROWS;
+    for (let y = HIDDEN_ROWS; y < this.rows; y += 1) {
+      if (this.board[y].some(Boolean)) {
+        highestVisible = y - HIDDEN_ROWS;
+        break;
+      }
+    }
+    const dangerRows = 6;
+    if (highestVisible >= dangerRows) return 0;
+    return Math.min(1, (dangerRows - highestVisible) / dangerRows);
+  }
+
+  syncWindowState(now: number): SyncWindowState | null {
+    const leftAt = this.hands.left.lastLockAt;
+    const rightAt = this.hands.right.lastLockAt;
+    const leftAge = now - leftAt;
+    const rightAge = now - rightAt;
+    if (leftAge >= 0 && leftAge <= SYNC_WINDOW && !(rightAge >= 0 && rightAge <= SYNC_WINDOW)) {
+      const remaining = Math.max(0, SYNC_WINDOW - leftAge);
+      return { hand: "right", remaining, progress: remaining / SYNC_WINDOW };
+    }
+    if (rightAge >= 0 && rightAge <= SYNC_WINDOW && !(leftAge >= 0 && leftAge <= SYNC_WINDOW)) {
+      const remaining = Math.max(0, SYNC_WINDOW - rightAge);
+      return { hand: "left", remaining, progress: remaining / SYNC_WINDOW };
+    }
+    return null;
+  }
+
+  snapshot(now = this.lastNow): EngineSnapshot {
+    const totalLocks = this.hands.left.locks + this.hands.right.locks;
+    const seconds = this.stats.elapsed / 1000;
+    const piecesPerSecond = seconds > 0.4 ? totalLocks / seconds : 0;
     return {
       phase: this.phase,
       mode: this.mode,
@@ -96,7 +155,13 @@ export class DuoEngine {
       randomSides: this.randomSides,
       leftLocks: this.hands.left.locks,
       rightLocks: this.hands.right.locks,
-      syncs: this.teamSyncs
+      syncs: this.teamSyncs,
+      combo: Math.max(0, this.stats.combo),
+      backToBack: this.stats.backToBack,
+      maxCombo: this.maxCombo,
+      danger: this.dangerLevel(),
+      piecesPerSecond,
+      syncWindow: this.phase === "playing" ? this.syncWindowState(now) : null
     };
   }
 
@@ -113,7 +178,7 @@ export class DuoEngine {
       mode: this.mode,
       boardWidth: this.width,
       stats: { ...this.stats },
-      board: this.board.map((row) => row.map((cell) => cell ? { ...cell } : null)),
+      board: this.board.map((row) => row.map((cell) => (cell ? { ...cell } : null))),
       hands: { left: cloneHand(this.hands.left), right: cloneHand(this.hands.right) },
       randomSides: this.randomSides,
       teamSyncs: this.teamSyncs
@@ -128,7 +193,12 @@ export class DuoEngine {
     if (!run.stats || ![run.stats.score, run.stats.lines, run.stats.level, run.stats.elapsed].every(Number.isFinite)) return false;
     if (!run.hands?.left || !run.hands?.right) return false;
     const pieceTypes: PieceType[] = ["I", "J", "L", "O", "S", "T", "Z"];
-    const validActive = (piece: ActivePiece | null) => !piece || (pieceTypes.includes(piece.type) && [0, 1, 2, 3].includes(piece.rotation) && Number.isFinite(piece.x) && Number.isFinite(piece.y));
+    const validActive = (piece: ActivePiece | null) =>
+      !piece ||
+      (pieceTypes.includes(piece.type) &&
+        [0, 1, 2, 3].includes(piece.rotation) &&
+        Number.isFinite(piece.x) &&
+        Number.isFinite(piece.y));
     if (!validActive(run.hands.left.active) || !validActive(run.hands.right.active)) return false;
     if (Object.values(run.hands).some((hand) => hand.hold && !pieceTypes.includes(hand.hold))) return false;
     const restoreHand = (saved: HandState, hand: Hand): HandState => ({
@@ -136,24 +206,31 @@ export class DuoEngine {
       hand,
       bag: Array.isArray(saved.bag) ? saved.bag.filter((type) => pieceTypes.includes(type)) : [],
       queue: Array.isArray(saved.queue) ? saved.queue.filter((type) => pieceTypes.includes(type)) : [],
-      active: saved.active && pieceTypes.includes(saved.active.type) ? {
-        ...saved.active,
-        hand,
-        lastGravity: now,
-        lockStarted: null
-      } : null,
+      active:
+        saved.active && pieceTypes.includes(saved.active.type)
+          ? {
+              ...saved.active,
+              hand,
+              lastGravity: now,
+              lockStarted: null
+            }
+          : null,
       lastLockAt: Number.isFinite(saved.lastLockAt) ? saved.lastLockAt : -Infinity
     });
     this.mode = mode;
     this.stats = { ...run.stats, startedAt: now - run.stats.elapsed };
-    this.board = run.board.map((row) => row.map((cell) => cell ? { ...cell, lockedAt: now - 260 } : null));
+    this.board = run.board.map((row) => row.map((cell) => (cell ? { ...cell, lockedAt: now - 320 } : null)));
     this.hands = { left: restoreHand(run.hands.left, "left"), right: restoreHand(run.hands.right, "right") };
     this.randomSides = Boolean(run.randomSides);
     this.teamSyncs = Number.isFinite(run.teamSyncs) ? run.teamSyncs : 0;
+    this.maxCombo = Math.max(0, run.stats.combo ?? 0);
+    this.lastLockCentroid = { left: null, right: null };
     this.phase = "paused";
     this.pausedAt = now;
+    this.lastNow = now;
     this.clearEffects = [];
     this.events = [];
+    this.stateVersion += 1;
     return true;
   }
 
@@ -164,13 +241,20 @@ export class DuoEngine {
     this.stats = this.freshStats(now);
     this.randomSides = false;
     this.teamSyncs = 0;
+    this.maxCombo = 0;
+    this.lastLockCentroid = { left: null, right: null };
     this.clearEffects = [];
     this.events = [];
     this.pausedAt = 0;
+    this.lastNow = now;
     for (const hand of ["left", "right"] as Hand[]) {
       this.fillQueue(this.hands[hand]);
       this.spawnPiece(this.hands[hand], now);
+      if (phase === "title" && hand === "right") {
+        this.hands[hand].aiNextAt = now + 260;
+      }
     }
+    this.stateVersion += 1;
   }
 
   start(mode: Mode, now: number) {
@@ -197,6 +281,7 @@ export class DuoEngine {
     if (this.phase !== "playing") return;
     this.phase = "paused";
     this.pausedAt = now;
+    this.stateVersion += 1;
   }
 
   resume(now: number) {
@@ -204,6 +289,7 @@ export class DuoEngine {
     const duration = now - this.pausedAt;
     this.phase = "playing";
     this.stats.startedAt += duration;
+    this.lastNow = now;
     for (const hand of Object.values(this.hands)) {
       hand.lastLockAt += duration;
       if (hand.active) {
@@ -211,6 +297,7 @@ export class DuoEngine {
         if (hand.active.lockStarted !== null) hand.active.lockStarted += duration;
       }
     }
+    this.stateVersion += 1;
   }
 
   private fillQueue(hand: HandState) {
@@ -265,17 +352,20 @@ export class DuoEngine {
       return false;
     }
     hand.canHold = true;
-    hand.aiNextAt = now + 180;
+    hand.aiNextAt = now + 150;
     this.chooseAITarget(hand);
+    this.stateVersion += 1;
     return true;
   }
 
   cells(piece: ActivePiece, rotation = piece.rotation) {
     const matrix = matrixFor(piece.type, rotation);
-    const result: { x: number; y: number }[] = [];
-    matrix.forEach((row, y) => row.forEach((value, x) => {
-      if (value) result.push({ x: piece.x + x, y: piece.y + y });
-    }));
+    const result: GridPoint[] = [];
+    matrix.forEach((row, y) =>
+      row.forEach((value, x) => {
+        if (value) result.push({ x: piece.x + x, y: piece.y + y });
+      })
+    );
     return result;
   }
 
@@ -283,10 +373,26 @@ export class DuoEngine {
     return { min: 0, max: this.width - 1 };
   }
 
+  private findPieceContacts(piece: ActivePiece, dx: number, dy: number): GridPoint[] {
+    const other = this.hands[otherHand(piece.hand)].active;
+    if (!other) return [];
+    const otherSet = new Set(this.cells(other).map((c) => `${c.x},${c.y}`));
+    const contacts: GridPoint[] = [];
+    for (const cell of this.cells(piece)) {
+      const tx = cell.x + dx;
+      const ty = cell.y + dy;
+      if (otherSet.has(`${tx},${ty}`)) {
+        contacts.push({ x: (cell.x + tx) / 2 + 0.5, y: (cell.y + ty) / 2 + 0.5 });
+      }
+    }
+    return contacts;
+  }
+
   collision(piece: ActivePiece, dx = 0, dy = 0, rotation = piece.rotation): Collision {
     const bounds = this.boardBounds();
     const other = this.hands[otherHand(piece.hand)].active;
-    const otherCells = other && other.id !== piece.id ? new Set(this.cells(other).map((cell) => `${cell.x},${cell.y}`)) : new Set<string>();
+    const otherCells =
+      other && other.id !== piece.id ? new Set(this.cells(other).map((cell) => `${cell.x},${cell.y}`)) : new Set<string>();
     const matrix = matrixFor(piece.type, rotation);
     for (let y = 0; y < matrix.length; y += 1) {
       for (let x = 0; x < matrix[y].length; x += 1) {
@@ -323,11 +429,27 @@ export class DuoEngine {
   move(hand: Hand, direction: -1 | 1, now: number, quiet = false) {
     if (!this.canControl() || !this.hands[hand].active) return false;
     const piece = this.hands[hand].active!;
-    if (this.collision(piece, direction, 0)) return false;
+    const hit = this.collision(piece, direction, 0);
+    if (hit) {
+      if (!quiet) {
+        if (hit === "piece") {
+          this.emitEvent({
+            type: "clink",
+            hand,
+            at: now,
+            wallDirection: direction,
+            contactPoints: this.findPieceContacts(piece, direction, 0)
+          });
+        } else {
+          this.emitEvent({ type: "bump", hand, at: now, wallDirection: direction });
+        }
+      }
+      return false;
+    }
     piece.x += direction;
     piece.lastAction = "move";
     this.resetLock(piece, now);
-    if (!quiet) this.emit("move", hand, now);
+    if (!quiet) this.emitEvent({ type: "move", hand, at: now });
     return true;
   }
 
@@ -347,7 +469,14 @@ export class DuoEngine {
         piece.lastAction = "rotate";
         piece.rotationKick = index;
         this.resetLock(piece, now);
-        this.emit("rotate", hand, now);
+        const tSpinReady = this.isTSpin(piece);
+        this.emitEvent({
+          type: "rotate",
+          hand,
+          at: now,
+          tSpin: tSpinReady,
+          cells: this.cells(piece)
+        });
         return true;
       }
     }
@@ -357,8 +486,9 @@ export class DuoEngine {
   softDrop(hand: Hand, now: number) {
     if (!this.canControl() || !this.hands[hand].active) return false;
     const piece = this.hands[hand].active!;
-    if (this.collision(piece, 0, 1)) {
-      if (this.collision(piece, 0, 1) === "board" && piece.lockStarted === null) piece.lockStarted = now;
+    const hit = this.collision(piece, 0, 1);
+    if (hit) {
+      if (hit === "board" && piece.lockStarted === null) piece.lockStarted = now;
       return false;
     }
     piece.y += 1;
@@ -366,13 +496,14 @@ export class DuoEngine {
     piece.lockStarted = null;
     piece.lastAction = "drop";
     this.stats.score += 1;
-    this.emit("softDrop", hand, now);
+    this.emitEvent({ type: "softDrop", hand, at: now });
     return true;
   }
 
   hardDrop(hand: Hand, now: number) {
     if (!this.canControl() || !this.hands[hand].active) return false;
     const piece = this.hands[hand].active!;
+    const fromY = piece.y;
     let distance = 0;
     while (!this.collision(piece, 0, 1)) {
       piece.y += 1;
@@ -380,11 +511,24 @@ export class DuoEngine {
     }
     this.stats.score += distance * 2;
     piece.lastAction = "drop";
-    this.emit("hardDrop", hand, now);
+    const landedCells = this.cells(piece);
+    this.emitEvent({
+      type: "hardDrop",
+      hand,
+      at: now,
+      fromY,
+      distance,
+      cells: landedCells
+    });
     if (this.collision(piece, 0, 1) === "piece") {
       piece.lastGravity = now;
       piece.lockStarted = null;
-      this.emit("clink", hand, now);
+      this.emitEvent({
+        type: "clink",
+        hand,
+        at: now,
+        contactPoints: this.findPieceContacts(piece, 0, 1)
+      });
       return false;
     }
     this.lockPiece(this.hands[hand], now);
@@ -401,7 +545,8 @@ export class DuoEngine {
     state.active = null;
     const spawned = this.spawnPiece(state, now, swapped ?? undefined);
     state.canHold = false;
-    this.emit("hold", hand, now);
+    this.emitEvent({ type: "hold", hand, at: now });
+    this.stateVersion += 1;
     return spawned;
   }
 
@@ -413,7 +558,12 @@ export class DuoEngine {
     if (piece.type !== "T" || piece.lastAction !== "rotate") return false;
     const centerX = piece.x + 1;
     const centerY = piece.y + 1;
-    const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+    const corners = [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1]
+    ];
     let occupied = 0;
     for (const [dx, dy] of corners) {
       const x = centerX + dx;
@@ -437,16 +587,27 @@ export class DuoEngine {
     hand.active = null;
     hand.locks += 1;
     hand.lastLockAt = now;
-    const synced = now - this.hands[otherHand(hand.hand)].lastLockAt <= SYNC_WINDOW;
+    const lockedCentroid = centroidOf(cells);
+    this.lastLockCentroid[hand.hand] = lockedCentroid;
+
+    const other = this.hands[otherHand(hand.hand)];
+    const synced = now - other.lastLockAt <= SYNC_WINDOW;
     if (synced) {
       this.teamSyncs += 1;
       hand.syncs += 1;
     }
-    this.emit("lock", hand, now);
+    this.emitEvent({ type: "lock", hand: hand.hand, at: now, cells, tSpin });
 
     const clearedRows: number[] = [];
+    const clearedRowDetails: ClearedRowInfo[] = [];
     this.board.forEach((row, y) => {
-      if (row.every(Boolean)) clearedRows.push(y);
+      if (row.every(Boolean)) {
+        clearedRows.push(y);
+        clearedRowDetails.push({
+          y,
+          cells: row.map((cell, x) => ({ x, hand: cell!.hand }))
+        });
+      }
     });
     const count = clearedRows.length;
     if (count) {
@@ -459,16 +620,20 @@ export class DuoEngine {
     const normalScores = [0, 100, 300, 500, 800];
     const tSpinScores = [400, 800, 1200, 1600, 1600];
     const difficult = count === 4 || tSpin;
+    const wasBackToBack = this.stats.backToBack;
+    const isB2B = difficult && wasBackToBack;
     let points = (tSpin ? tSpinScores[count] : normalScores[count]) * this.stats.level;
-    if (difficult && this.stats.backToBack) points = Math.floor(points * 1.5);
+    if (isB2B) points = Math.floor(points * 1.5);
     if (count) {
       this.stats.combo += 1;
+      if (this.stats.combo > this.maxCombo) this.maxCombo = this.stats.combo;
       if (this.stats.combo > 0) points += 50 * this.stats.combo * this.stats.level;
       this.stats.backToBack = difficult;
     } else {
       this.stats.combo = -1;
     }
-    if (count && this.board.every((row) => row.every((cell) => cell === null))) {
+    const perfectClear = count > 0 && this.board.every((row) => row.every((cell) => cell === null));
+    if (perfectClear) {
       points += [0, 1000, 2000, 3000, 4000][count] * this.stats.level;
     }
     if (synced) points += 250 * this.stats.level;
@@ -478,19 +643,72 @@ export class DuoEngine {
     this.stats.level = Math.floor(this.stats.lines / LINES_PER_LEVEL) + 1;
 
     const names = ["", "SINGLE", "DOUBLE", "TRIPLE", "TETRIS"];
-    let text = synced && count === 4 ? "SYNC TETRIS" : tSpin ? "T-SPIN" : names[count];
-    if (synced && count !== 4) text = count ? `SYNC ${names[count]}` : "DUO SYNC";
-    if (count && this.board.every((row) => row.every((cell) => cell === null))) text = "PERFECT CLEAR";
-    if (count || synced || tSpin) this.emit("clear", hand, now, text, `${points.toLocaleString()} PTS`, count, points);
-    if (synced) this.emit("sync", hand, now);
+    const tSpinNames = ["T-SPIN", "T-SPIN SINGLE", "T-SPIN DOUBLE", "T-SPIN TRIPLE", "T-SPIN"];
+    let text = tSpin ? tSpinNames[count] : names[count];
+    if (isB2B && text) text = `B2B ${text}`;
+    if (synced) {
+      text = count ? `SYNC ${text}` : "DUO SYNC";
+    }
+    if (perfectClear) text = "PERFECT CLEAR";
+
+    const detailParts: string[] = [];
+    if (this.stats.combo > 0) detailParts.push(`COMBO ×${this.stats.combo + 1}`);
+    if (points > 0) detailParts.push(`+${points.toLocaleString()}`);
+    const detail = detailParts.join(" · ");
+
+    if (count || synced || tSpin) {
+      this.emitEvent({
+        type: "clear",
+        hand: hand.hand,
+        at: now,
+        text,
+        detail,
+        lines: count,
+        score: points,
+        combo: Math.max(0, this.stats.combo),
+        b2b: isB2B,
+        tSpin,
+        perfectClear,
+        synced,
+        cells,
+        clearedRows: clearedRowDetails
+      });
+    }
+    if (synced) {
+      const otherCentroid = this.lastLockCentroid[otherHand(hand.hand)] ?? lockedCentroid;
+      const syncPoints: [GridPoint, GridPoint] =
+        hand.hand === "left" ? [lockedCentroid, otherCentroid] : [otherCentroid, lockedCentroid];
+      this.emitEvent({
+        type: "sync",
+        hand: hand.hand,
+        at: now,
+        syncPoints,
+        lines: count,
+        score: points
+      });
+    }
     if (this.stats.level > previousLevel) {
-      this.emit("level", hand, now, `LEVEL ${this.stats.level}`, this.mode === "marathon" ? "LANES ACCELERATE" : "LEVEL UP");
+      this.emitEvent({
+        type: "level",
+        hand: hand.hand,
+        at: now,
+        text: `LEVEL ${this.stats.level}`,
+        detail: this.mode === "marathon" ? "SPEED UP" : ""
+      });
       const threshold = ["marathon", "sprint", "ultra"].includes(this.mode) ? 3 : this.mode === "constant" ? 5 : Infinity;
       if (!this.randomSides && this.stats.level >= threshold) {
         this.randomSides = true;
-        this.emit("randomSides", hand, now, "SPAWN SIDES RANDOM", "BOTH HANDS MAY SHARE A SIDE");
+        this.emitEvent({
+          type: "randomSides",
+          hand: hand.hand,
+          at: now,
+          text: "RANDOM LANES",
+          detail: "CROSS-SIDE SPAWNS ACTIVE"
+        });
       }
     }
+
+    this.stateVersion += 1;
 
     if (this.mode === "sprint" && this.stats.lines >= SPRINT_LINES) {
       this.stats.sprintFinishedAt = now;
@@ -528,19 +746,28 @@ export class DuoEngine {
       const stats = this.stats;
       const randomSides = this.randomSides;
       const teamSyncs = this.teamSyncs;
+      const maxCombo = this.maxCombo;
       this.resetModel("playing", now);
       this.stats = stats;
       this.teamSyncs = teamSyncs;
+      this.maxCombo = maxCombo;
       if (randomSides) {
         this.randomSides = true;
         for (const hand of Object.values(this.hands)) this.spawnPiece(hand, now);
       }
-      this.emit("level", undefined, now, "ZEN RESET", "BOARD CLEARED");
+      this.emitEvent({ type: "level", at: now, text: "ZEN RESET", detail: "BOARD SWEPT" });
+      this.stateVersion += 1;
       return;
     }
     this.phase = phase;
     this.stats.elapsed = now - this.stats.startedAt;
-    this.emit(phase === "over" ? "gameOver" : "victory", undefined, now, phase === "over" ? "GRIDLOCK" : this.mode === "ultra" ? "3 MINUTES COMPLETE" : "40 LINES COMPLETE");
+    this.emitEvent({
+      type: phase === "over" ? "gameOver" : "victory",
+      at: now,
+      text: phase === "over" ? "TOP OUT" : this.mode === "ultra" ? "TIME UP" : "40 LINES",
+      detail: ""
+    });
+    this.stateVersion += 1;
   }
 
   private updateHand(hand: HandState, now: number) {
@@ -565,6 +792,7 @@ export class DuoEngine {
   }
 
   update(now: number) {
+    this.lastNow = now;
     if (this.phase !== "playing" && this.phase !== "title") return;
     if (this.phase === "playing") {
       this.stats.elapsed = now - this.stats.startedAt;
@@ -573,7 +801,7 @@ export class DuoEngine {
         return;
       }
     }
-    this.clearEffects = this.clearEffects.filter((effect) => now - effect.startedAt < 340);
+    this.clearEffects = this.clearEffects.filter((effect) => now - effect.startedAt < 420);
     for (const hand of Object.values(this.hands)) {
       if (this.phase === "title") this.updateAI(hand, now);
       this.updateHand(hand, now);
@@ -608,7 +836,8 @@ export class DuoEngine {
         }
         const bumpiness = heights.slice(1).reduce((sum, height, index) => sum + Math.abs(height - heights[index]), 0);
         const aggregate = heights.reduce((sum, height) => sum + height, 0);
-        const value = clears * 14 - holes * 8 - bumpiness * 0.45 - aggregate * 0.3 + Math.random() * 0.2;
+        const sideBias = hand.hand === "left" ? (x < 4 ? 0.35 : 0) : x >= 4 ? 0.35 : 0;
+        const value = clears * 16 - holes * 9 - bumpiness * 0.45 - aggregate * 0.28 + sideBias + Math.random() * 0.25;
         if (value > bestScore) {
           bestScore = value;
           bestX = x;
@@ -623,25 +852,24 @@ export class DuoEngine {
   private updateAI(hand: HandState, now: number) {
     const piece = hand.active;
     if (!piece || now < hand.aiNextAt) return;
-    hand.aiNextAt = now + 90;
+    hand.aiNextAt = now + 78;
     if (piece.rotation !== hand.aiTargetRotation) {
       this.rotate(hand.hand, 1, now);
       return;
     }
     if (piece.x < hand.aiTargetX) {
-      this.move(hand.hand, 1, now, true);
+      if (!this.move(hand.hand, 1, now, true)) this.hardDrop(hand.hand, now);
       return;
     }
     if (piece.x > hand.aiTargetX) {
-      this.move(hand.hand, -1, now, true);
+      if (!this.move(hand.hand, -1, now, true)) this.hardDrop(hand.hand, now);
       return;
     }
     this.hardDrop(hand.hand, now);
   }
 
-  private emit(type: GameEvent["type"], hand: Hand | HandState | undefined, now: number, text?: string, detail?: string, lines?: number, score?: number) {
-    const resolvedHand = typeof hand === "string" ? hand : hand?.hand;
-    this.events.push({ type, hand: resolvedHand, text, detail, lines, score, at: now });
+  private emitEvent(event: GameEvent) {
+    this.events.push(event);
   }
 
   drainEvents() {

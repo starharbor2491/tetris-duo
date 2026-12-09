@@ -165,3 +165,34 @@ test("invalid saved piece rotations are rejected", () => {
   const restored = new DuoEngine(DEFAULT_SETTINGS);
   assert.equal(restored.restoreRun(saved, 1000), false);
 });
+
+test("locking one hand opens the sync window for the opposite hand and simultaneous locks emit sync points", () => {
+  const engine = new DuoEngine(DEFAULT_SETTINGS);
+  engine.start("simple", 0);
+  Object.assign(engine.hands.left.active!, { type: "O", rotation: 0, x: 1, y: 4 });
+  Object.assign(engine.hands.right.active!, { type: "O", rotation: 0, x: 7, y: 4 });
+  engine.hardDrop("left", 1000);
+  const windowState = engine.syncWindowState(1200);
+  assert.equal(windowState?.hand, "right");
+  assert(windowState && windowState.remaining > 0);
+  engine.drainEvents();
+  engine.hardDrop("right", 1300);
+  const events = engine.drainEvents();
+  const syncEvent = events.find((e) => e.type === "sync");
+  assert(syncEvent);
+  assert.equal(syncEvent.syncPoints?.length, 2);
+  assert.equal(engine.teamSyncs, 1);
+});
+
+test("midair collision emits clink with exact contact points", () => {
+  const engine = new DuoEngine(DEFAULT_SETTINGS);
+  engine.start("simple", 0);
+  Object.assign(engine.hands.left.active!, { type: "O", rotation: 0, x: 2, y: 6 });
+  Object.assign(engine.hands.right.active!, { type: "O", rotation: 0, x: 4, y: 6 });
+  engine.drainEvents();
+  assert.equal(engine.move("left", 1, 100), false);
+  const clink = engine.drainEvents().find((e) => e.type === "clink");
+  assert(clink);
+  assert(clink.contactPoints && clink.contactPoints.length > 0);
+});
+

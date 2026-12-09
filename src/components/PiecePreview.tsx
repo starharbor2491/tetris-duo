@@ -1,31 +1,70 @@
 import { matrixFor } from "../game/constants";
 import type { Hand, PieceType } from "../game/types";
 
-export function PiecePreview({ type, hand, small = false, monochrome = false }: { type: PieceType | null; hand: Hand; small?: boolean; monochrome?: boolean }) {
-  if (!type) return <div className={`grid ${small ? "h-10" : "h-16"} place-items-center font-mono text-[9px] tracking-[2px] text-white/15`}>EMPTY</div>;
+export function PiecePreview({
+  type,
+  hand,
+  size = "md",
+  monochrome = false
+}: {
+  type: PieceType | null;
+  hand: Hand;
+  size?: "lg" | "md" | "sm";
+  monochrome?: boolean;
+}) {
+  const heightClass = size === "lg" ? "h-[58px]" : size === "md" ? "h-[44px]" : "h-[34px]";
+  if (!type) {
+    return (
+      <div className={`grid ${heightClass} place-items-center font-mono text-[10px] font-medium tracking-[0.14em] text-zinc-600`}>
+        EMPTY
+      </div>
+    );
+  }
+
   const matrix = matrixFor(type, 0);
   const cells: { x: number; y: number }[] = [];
-  matrix.forEach((row, y) => row.forEach((value, x) => { if (value) cells.push({ x, y }); }));
+  matrix.forEach((row, y) =>
+    row.forEach((value, x) => {
+      if (value) cells.push({ x, y });
+    })
+  );
   const minX = Math.min(...cells.map((cell) => cell.x));
   const maxX = Math.max(...cells.map((cell) => cell.x));
   const minY = Math.min(...cells.map((cell) => cell.y));
   const maxY = Math.max(...cells.map((cell) => cell.y));
-  const size = small ? 8 : 13;
+  const cellPx = size === "lg" ? 14 : size === "md" ? 11 : 9;
+  const cols = maxX - minX + 1;
+  const rows = maxY - minY + 1;
+
   return (
-    <div className={`grid ${small ? "h-10" : "h-16"} place-items-center`} aria-label={`${type} tetromino`}>
+    <div className={`grid ${heightClass} place-items-center`} aria-label={`${type} tetromino`}>
       <div
         className="grid gap-[2px]"
-        style={{ gridTemplateColumns: `repeat(${maxX - minX + 1}, ${size}px)`, gridTemplateRows: `repeat(${maxY - minY + 1}, ${size}px)` }}
+        style={{
+          gridTemplateColumns: `repeat(${cols}, ${cellPx}px)`,
+          gridTemplateRows: `repeat(${rows}, ${cellPx}px)`
+        }}
       >
-        {Array.from({ length: (maxX - minX + 1) * (maxY - minY + 1) }, (_, index) => {
-          const x = index % (maxX - minX + 1) + minX;
-          const y = Math.floor(index / (maxX - minX + 1)) + minY;
+        {Array.from({ length: cols * rows }, (_, index) => {
+          const x = (index % cols) + minX;
+          const y = Math.floor(index / cols) + minY;
           const filled = cells.some((cell) => cell.x === x && cell.y === y);
-          return <span key={index} className="rounded-[2px]" style={{
-            background: filled ? monochrome ? "linear-gradient(135deg,#d7dadd,#656b70)" : `linear-gradient(135deg,color-mix(in srgb,var(--${hand}) 75%,white),var(--${hand}))` : "transparent",
-            boxShadow: filled ? `0 0 ${small ? 5 : 9}px ${monochrome ? "rgba(255,255,255,.12)" : `rgba(var(--${hand}-rgb),.25)`}` : undefined,
-            border: filled ? "1px solid rgba(255,255,255,.22)" : undefined
-          }} />;
+          return (
+            <span
+              key={index}
+              className="rounded-[2px]"
+              style={
+                filled
+                  ? {
+                      background: monochrome
+                        ? "linear-gradient(155deg, #8b919a 0%, #565c64 60%, #3a3f46 100%)"
+                        : `linear-gradient(155deg, color-mix(in srgb, var(--${hand}) 58%, #ffffff) 0%, var(--${hand}) 42%, color-mix(in srgb, var(--${hand}) 55%, #000000) 100%)`,
+                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.42), inset 0 -1px 0 rgba(0,0,0,0.45)"
+                    }
+                  : undefined
+              }
+            />
+          );
         })}
       </div>
     </div>

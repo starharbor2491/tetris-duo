@@ -5,7 +5,7 @@ export const HIDDEN_ROWS = 4;
 export const LINES_PER_LEVEL = 5;
 export const LOCK_DELAY = 560;
 export const MAX_LOCK_RESETS = 15;
-export const CRYSTALLIZE_MS = 260;
+export const CRYSTALLIZE_MS = 280;
 export const SYNC_WINDOW = 650;
 export const SPRINT_LINES = 40;
 export const ULTRA_DURATION = 180_000;
@@ -64,15 +64,33 @@ export const DEFAULT_SETTINGS: Settings = {
   emblems: true,
   recoil: true,
   spaceAction: "left",
-  sfxVolume: 0.65,
+  sfxVolume: 0.7,
   muted: false,
   bgm: false
 };
 
 export const PALETTES = {
-  emerald: { left: "#35e7a1", right: "#ff4967", leftRgb: [53, 231, 161], rightRgb: [255, 73, 103] },
-  lime: { left: "#b7f34a", right: "#ff3d2e", leftRgb: [183, 243, 74], rightRgb: [255, 61, 46] },
-  accessible: { left: "#32d5ed", right: "#ffb638", leftRgb: [50, 213, 237], rightRgb: [255, 182, 56] }
+  emerald: {
+    name: "MINT / SIGNAL",
+    left: "#2EF2A0",
+    right: "#FF3B5C",
+    leftRgb: [46, 242, 160] as const,
+    rightRgb: [255, 59, 92] as const
+  },
+  lime: {
+    name: "VOLT / SOLAR",
+    left: "#C6FF2E",
+    right: "#FF4924",
+    leftRgb: [198, 255, 46] as const,
+    rightRgb: [255, 73, 36] as const
+  },
+  accessible: {
+    name: "COBALT / AMBER",
+    left: "#28D7FA",
+    right: "#FFAE24",
+    leftRgb: [40, 215, 250] as const,
+    rightRgb: [255, 174, 36] as const
+  }
 } as const;
 
 export const MODES = ["marathon", "sprint", "ultra", "constant", "simple", "zen"] as const;
@@ -81,46 +99,46 @@ export const MODE_LABELS = {
   marathon: "MARATHON",
   sprint: "40L SPRINT",
   ultra: "ULTRA",
-  constant: "CONSTANT SPEED",
+  constant: "CONSTANT",
   simple: "SIMPLE",
   zen: "ZEN"
 } as const;
 
 export const MODE_OVERVIEWS: Record<Mode, { description: string; rules: [string, string, string] }> = {
   marathon: {
-    description: "An endless score chase: clear lines with both hands and survive before the grid reaches the top. Speed rises every 5 lines, and pieces can spawn on either side from level 3.",
-    rules: ["Survive and score", "Faster every 5 lines", "Random sides from level 3"]
+    description: "Endless high-score run. Gravity climbs every 5 lines, and both hands share random spawn lanes from level 3.",
+    rules: ["Endless score chase", "Accelerates every 5L", "Random lanes · Lv 3"]
   },
   sprint: {
-    description: "40L Sprint is a 40-line sprint: clear 40 lines as quickly as possible and beat your personal-best time. Fall speed stays fixed, with random spawn sides from level 3.",
-    rules: ["Clear 40 lines", "Fixed fall speed", "Random sides from level 3"]
+    description: "Clear 40 lines as fast as both hands can lock. Constant gravity with random spawn lanes from level 3.",
+    rules: ["Clear 40 lines", "Fixed gravity", "Random lanes · Lv 3"]
   },
   ultra: {
-    description: "Ultra is a three-minute score sprint: earn as many points as possible before time runs out. Fall speed stays fixed, with random spawn sides from level 3.",
-    rules: ["Highest score in 3:00", "Fixed fall speed", "Random sides from level 3"]
+    description: "Three minutes on the clock. Chain T-Spins, Tetrises, and Duo Syncs for the highest total before time expires.",
+    rules: ["3:00 score attack", "Fixed gravity", "Random lanes · Lv 3"]
   },
   constant: {
-    description: "An endless score chase at one fixed fall speed. Survive as long as possible while the pace stays steady; from level 5, pieces can spawn on either side.",
-    rules: ["Survive and score", "Fixed fall speed", "Random sides from level 5"]
+    description: "Endless endurance at a steady fall speed. Random spawn lanes activate at level 5.",
+    rules: ["Endless endurance", "Steady pace", "Random lanes · Lv 5"]
   },
   simple: {
-    description: "A predictable endless mode for learning both control schemes. Each hand always keeps its own spawn side, and the fall speed stays fixed while you chase a high score.",
-    rules: ["Survive and score", "Fixed fall speed", "Dedicated spawn sides"]
+    description: "Clean training run. Fixed fall speed and dedicated left/right spawn lanes for building two-hand muscle memory.",
+    rules: ["Pure practice", "Steady pace", "Dedicated lanes"]
   },
   zen: {
-    description: "A relaxed endless run with no game over. When the stack reaches the top, the board clears but your score and progress carry on; fall speed and spawn sides stay fixed.",
-    rules: ["No game over", "Fixed fall speed", "Board resets at the top"]
+    description: "Zero-pressure endless flow. Topping out sweeps the board clean while preserving your score and progress.",
+    rules: ["No game over", "Steady pace", "Auto-clear at top"]
   }
 };
 
 export const PIECE_EMBLEMS: Record<PieceType, string> = {
-  I: "Ⅰ",
-  J: "Ⅱ",
-  L: "Ⅲ",
-  O: "◇",
-  S: "⌁",
-  T: "⊤",
-  Z: "ϟ"
+  I: "I",
+  J: "J",
+  L: "L",
+  O: "O",
+  S: "S",
+  T: "T",
+  Z: "Z"
 };
 
 export function gravityFor(level: number, mode: Mode) {

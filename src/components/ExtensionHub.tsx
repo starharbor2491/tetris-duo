@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ChevronDown, Copy, Download, ExternalLink, Package, X } from "lucide-react";
+import { Check, ChevronDown, Copy, Download, ExternalLink, X } from "lucide-react";
 import packageJson from "../../package.json";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { downloadExtension } from "../lib/downloadExtension";
@@ -40,17 +40,20 @@ export function ExtensionHub({ onClose }: { onClose: () => void }) {
       : window.location.protocol === "file:"
         ? "?view=popup"
         : "game.html?view=popup";
-  const steps = chrome ? [
-    "Open chrome://extensions in Chrome.",
-    "Enable Developer mode in the top-right corner.",
-    "Choose Load unpacked and select the extracted chrome folder.",
-    "Click TETRIS DUO in the toolbar. Alt+Shift+D opens the full arena."
-  ] : [
-    "Extract the package and open extensions/safari in Terminal.",
-    "Run ./build-safari-xcode.sh, then open the generated Xcode project.",
-    "Press ⌘R. For local unsigned builds, allow unsigned extensions in Safari's Developer menu.",
-    "Open Safari Settings → Extensions and enable TETRIS DUO."
-  ];
+
+  const steps = chrome
+    ? [
+        "Open chrome://extensions in Chrome.",
+        "Enable Developer mode in the top-right corner.",
+        "Choose Load unpacked and select the extracted chrome folder.",
+        "Click TETRIS DUO in the toolbar. Alt+Shift+D opens the full arena."
+      ]
+    : [
+        "Extract the package and open extensions/safari in Terminal.",
+        "Run ./build-safari-xcode.sh, then open the generated Xcode project.",
+        "Press ⌘R. For local unsigned builds, allow unsigned extensions in Safari's Developer menu.",
+        "Open Safari Settings → Extensions and enable TETRIS DUO."
+      ];
 
   const copy = async (value: string) => {
     try {
@@ -88,37 +91,105 @@ export function ExtensionHub({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Chrome and Safari extension hub">
-      <div ref={dialogRef} className="modal-panel max-w-[680px] p-5 sm:p-7">
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Browser extensions">
+      <div ref={dialogRef} className="modal-panel max-w-[620px] p-6">
         <div className="mb-5 flex items-center justify-between border-b border-white/[0.08] pb-4">
-          <div><div className="micro-label mb-1">OFFLINE DEPLOYMENT</div><h2 className="flex items-center gap-2 font-display text-xl font-bold"><Package size={19} className="text-emerald-300" /> EXTENSION HUB</h2></div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Close extension hub"><X size={16} /></button>
+          <h2 className="font-display text-[22px] font-bold tracking-[-0.02em] text-zinc-50">
+            BROWSER EXTENSIONS
+          </h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close extensions">
+            <X size={16} />
+          </button>
         </div>
-        <div className="mb-5 grid grid-cols-2 rounded-lg border border-white/10 p-1">
-          {(["chrome", "safari"] as BrowserTab[]).map((item) => <button key={item} type="button" onClick={() => setTab(item)} className={`rounded-md py-2.5 font-display text-[11px] font-bold tracking-[1px] ${tab === item ? "bg-white/10 text-white" : "text-white/30"}`}>{item.toUpperCase()}</button>)}
+
+        <div className="mb-5 grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-[#0a0a0d] p-1">
+          {(["chrome", "safari"] as BrowserTab[]).map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setTab(item)}
+              className={`h-9 rounded-md font-mono text-[11px] font-semibold tracking-[0.06em] transition-colors ${
+                tab === item ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:text-zinc-100"
+              }`}
+            >
+              {item.toUpperCase()}
+            </button>
+          ))}
         </div>
-        <div className="mb-5 flex flex-wrap gap-1.5">
-          {["MANIFEST V3", "LOCAL SAVE", "STRICT CSP", "REAL PNG ICONS", "STORAGE API"].map((badge) => <span key={badge} className="rounded border border-white/[0.08] bg-white/[0.025] px-2 py-1 font-mono text-[7px] text-white/45">{badge}</span>)}
-        </div>
-        <a href={`extensions/${zip}`} download={zip} onClick={download} aria-busy={downloading} className="primary-button mb-5 w-full"><Download size={15} /> {downloading ? "PACKAGING…" : `DOWNLOAD ${tab.toUpperCase()} ZIP`}</a>
-        {downloadError && <p role="alert" className="mb-4 text-[11px] text-rose-300">{downloadError}</p>}
+
+        <a
+          href={`extensions/${zip}`}
+          download={zip}
+          onClick={download}
+          aria-busy={downloading}
+          className="primary-btn mb-4 w-full no-underline"
+        >
+          <Download size={15} />
+          {downloading ? "PACKAGING…" : `DOWNLOAD ${tab.toUpperCase()} ZIP`}
+        </a>
+        {downloadError && (
+          <p role="alert" className="mb-4 text-[12px] text-rose-400">
+            {downloadError}
+          </p>
+        )}
+
         <div className="mb-5 grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => openArena(false)} className="rounded-md border border-white/10 py-2.5 font-mono text-[7px] tracking-[.8px] text-white/45 hover:bg-white/[0.05] hover:text-white"><ExternalLink className="mr-1 inline" size={11} /> OPEN FULL TAB</button>
-          <button type="button" onClick={() => openArena(true)} className="rounded-md border border-white/10 py-2.5 font-mono text-[7px] tracking-[.8px] text-white/45 hover:bg-white/[0.05] hover:text-white"><ExternalLink className="mr-1 inline" size={11} /> 980 × 780 WINDOW</button>
+          <button type="button" onClick={() => openArena(false)} className="secondary-btn w-full">
+            <ExternalLink size={12} />
+            FULL TAB
+          </button>
+          <button type="button" onClick={() => openArena(true)} className="secondary-btn w-full">
+            <ExternalLink size={12} />
+            POPOUT WINDOW
+          </button>
         </div>
-        <section className="mb-5 rounded-lg border border-white/[0.07] bg-black/15 p-4">
-          <div className="micro-label mb-3">INSTALLATION / {chrome ? "CHROME" : "MACOS · IOS SOURCE"}</div>
-          <ol className="space-y-3">
-            {steps.map((step, index) => <li key={step} className="flex gap-3 text-[11px] leading-relaxed text-white/45"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-white/10 font-mono text-[7px] text-emerald-300">{index + 1}</span>{step}</li>)}
+
+        <section className="mb-4 rounded-lg border border-white/[0.08] bg-[#0c0c0f] p-4">
+          <div className="section-label mb-3">INSTALL ({chrome ? "CHROME" : "SAFARI"})</div>
+          <ol className="space-y-2.5">
+            {steps.map((step, index) => (
+              <li key={step} className="flex gap-3 text-[13px] leading-relaxed text-zinc-300">
+                <span className="grid h-5 w-5 shrink-0 place-items-center rounded border border-white/15 font-mono text-[10px] font-semibold text-zinc-200">
+                  {index + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
           </ol>
         </section>
-        <details className="mb-4 rounded-lg border border-white/[0.07] bg-black/15 p-3">
-          <summary className="flex cursor-pointer list-none items-center justify-between font-mono text-[8px] tracking-[1px] text-white/40">{chrome ? "MANIFEST INSPECTOR" : "SAFARI BUILD SCRIPT"}<ChevronDown size={13} /></summary>
-          <pre className="mt-3 overflow-auto rounded bg-black/40 p-3 font-mono text-[8px] leading-relaxed text-white/40">{manifests[tab]}</pre>
-          <button type="button" onClick={() => void copy(manifests[tab])} className="mt-2 flex items-center gap-1.5 font-mono text-[7px] text-white/35 hover:text-white">{copied ? <Check size={11} /> : <Copy size={11} />} {copied ? "COPIED" : "COPY SOURCE"}</button>
+
+        <details className="mb-4 rounded-lg border border-white/[0.08] bg-[#0c0c0f] p-3">
+          <summary className="flex cursor-pointer list-none items-center justify-between font-mono text-[11px] font-medium text-zinc-300">
+            {chrome ? "Manifest JSON" : "Safari Build Script"}
+            <ChevronDown size={14} />
+          </summary>
+          <pre className="mt-3 overflow-auto rounded bg-black/50 p-3 font-mono text-[11px] leading-relaxed text-zinc-300">
+            {manifests[tab]}
+          </pre>
+          <button
+            type="button"
+            onClick={() => void copy(manifests[tab])}
+            className="mt-2 flex items-center gap-1.5 font-mono text-[11px] text-zinc-400 hover:text-zinc-100"
+          >
+            {copied ? <Check size={12} /> : <Copy size={12} />}
+            {copied ? "COPIED" : "COPY"}
+          </button>
         </details>
-        <button type="button" onClick={() => setSimulator(!simulator)} className="w-full rounded-md border border-dashed border-white/10 py-2.5 font-mono text-[7px] tracking-[1px] text-white/30 hover:text-white">{simulator ? "CLOSE POPUP SIMULATOR" : "SIMULATE 740 × 600 TOOLBAR POPUP"}</button>
-        {simulator && <div className="mt-4 max-w-full overflow-auto rounded-lg border border-white/10 bg-black p-2"><iframe title="TETRIS DUO toolbar popup simulator" src={simulatorUrl} width="740" height="600" className="max-w-none border-0" /></div>}
+
+        <button type="button" onClick={() => setSimulator(!simulator)} className="secondary-btn w-full">
+          {simulator ? "HIDE POPUP SIMULATOR" : "PREVIEW 740 × 600 POPUP"}
+        </button>
+        {simulator && (
+          <div className="mt-4 max-w-full overflow-auto rounded-lg border border-white/10 bg-black p-2">
+            <iframe
+              title="TETRIS DUO toolbar popup simulator"
+              src={simulatorUrl}
+              width="740"
+              height="600"
+              className="max-w-none border-0"
+            />
+          </div>
+        )}
       </div>
     </div>
   );

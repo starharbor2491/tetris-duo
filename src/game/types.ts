@@ -8,6 +8,7 @@ export type PaletteName = "emerald" | "lime" | "accessible";
 export type SpaceAction = "left" | "both" | "off";
 export type GameEventType =
   | "move"
+  | "bump"
   | "rotate"
   | "softDrop"
   | "hardDrop"
@@ -20,6 +21,16 @@ export type GameEventType =
   | "randomSides"
   | "gameOver"
   | "victory";
+
+export interface GridPoint {
+  x: number;
+  y: number;
+}
+
+export interface ClearedRowInfo {
+  y: number;
+  cells: { x: number; hand: Hand }[];
+}
 
 export interface ActivePiece {
   id: number;
@@ -91,6 +102,24 @@ export interface GameEvent {
   lines?: number;
   score?: number;
   at: number;
+  cells?: GridPoint[];
+  fromY?: number;
+  distance?: number;
+  clearedRows?: ClearedRowInfo[];
+  combo?: number;
+  b2b?: boolean;
+  tSpin?: boolean;
+  perfectClear?: boolean;
+  synced?: boolean;
+  syncPoints?: [GridPoint, GridPoint];
+  wallDirection?: -1 | 1;
+  contactPoints?: GridPoint[];
+}
+
+export interface SyncWindowState {
+  hand: Hand;
+  remaining: number;
+  progress: number;
 }
 
 export interface EngineSnapshot {
@@ -104,6 +133,12 @@ export interface EngineSnapshot {
   leftLocks: number;
   rightLocks: number;
   syncs: number;
+  combo?: number;
+  backToBack?: boolean;
+  maxCombo?: number;
+  danger?: number;
+  piecesPerSecond?: number;
+  syncWindow?: SyncWindowState | null;
 }
 
 export interface ModeRecord {
@@ -134,4 +169,3 @@ export interface ClearEffect {
   rows: number[];
   startedAt: number;
 }
-

@@ -1,6 +1,14 @@
 import type { Hand } from "../game/types";
 
-export function Keycap({ code, label, hand, pressed, onPress, onRelease, wide = false }: {
+export function Keycap({
+  code,
+  label,
+  hand,
+  pressed,
+  onPress,
+  onRelease,
+  wide = false
+}: {
   code: string;
   label: string;
   hand: Hand;
@@ -12,7 +20,7 @@ export function Keycap({ code, label, hand, pressed, onPress, onRelease, wide = 
   return (
     <button
       type="button"
-      className={`keycap keycap-${hand} ${wide ? "min-w-[54px] text-[7px] tracking-[.5px]" : ""}`}
+      className={`keycap keycap-${hand} ${wide ? "min-w-[68px] text-[10px] tracking-[0.06em]" : ""}`}
       data-active={pressed}
       aria-label={`${hand} hand ${label}`}
       onPointerDown={(event) => {

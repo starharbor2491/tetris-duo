@@ -67,7 +67,7 @@ for (const target of [chromeDir, safariResources]) {
   writeFileSync(join(target, "popup.html"), `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=264,initial-scale=1"><title>TETRIS DUO</title><link rel="icon" href="favicon.svg"><link rel="stylesheet" href="popup.css"></head>
 <body><iframe id="game" src="game.html?view=popup" title="TETRIS DUO" width="264" height="600"></iframe><script src="popup.js"></script></body></html>`);
-  writeFileSync(join(target, "popup.css"), "html,body{width:264px;height:600px;margin:0;overflow:hidden;border-radius:14px;background:transparent}iframe{display:block;width:264px;height:600px;margin:0;border:0;border-radius:14px;overflow:hidden;background:#07090c}html.show-sidebars,html.show-sidebars body,html.show-sidebars iframe{width:740px}");
+  writeFileSync(join(target, "popup.css"), "html,body{width:264px;height:600px;margin:0;overflow:hidden;border-radius:14px;background:transparent}iframe{display:block;width:264px;height:600px;margin:0;border:0;border-radius:14px;overflow:hidden;background:#09090b}html.show-sidebars,html.show-sidebars body,html.show-sidebars iframe{width:740px}");
   writeFileSync(join(target, "popup.js"), `const duoApi = globalThis.browser ?? globalThis.chrome;
 const duoFrame = document.getElementById("game");
 const focusGame = () => duoFrame.focus();
@@ -242,7 +242,7 @@ writeFileSync(join(safariDir, "README.md"), `# TETRIS DUO — Safari Web Extensi
 
 function png(size) {
   const pixels = Buffer.alloc(size * size * 4);
-  const colors = { green: [53, 231, 161], red: [255, 73, 103], gray: [145, 151, 157] };
+  const colors = { green: [46, 242, 160], red: [255, 59, 92], gray: [130, 137, 147] };
   const tiles = [
     [0.10, 0.10, "green"], [0.10, 0.29, "green"], [0.29, 0.29, "green"],
     [0.71, 0.10, "red"], [0.52, 0.29, "red"], [0.71, 0.29, "red"],

@@ -47,3 +47,33 @@ test("pause and restart shortcuts preserve the selected mode", () => {
   assert.equal(engine.mode, "marathon");
   assert.equal(engine.stats.score, 0);
 });
+
+test("0ms ARR slides the active piece all the way to the wall once DAS triggers", () => {
+  const engine = new DuoEngine(DEFAULT_SETTINGS);
+  engine.start("simple", 0);
+  engine.hands.right.active = null;
+  Object.assign(engine.hands.left.active!, { type: "O", rotation: 0, x: 4, y: 4 });
+  const input = controller(engine, { ...DEFAULT_SETTINGS, das: 100, arr: 0 });
+  input.press("KeyA", 0);
+  assert.equal(engine.hands.left.active!.x, 3);
+  input.update(100);
+  assert.equal(engine.hands.left.active!.x, 0);
+});
+
+test("per-hand SOCD prioritizes the newest horizontal key and resumes the prior key on release", () => {
+  const engine = new DuoEngine(DEFAULT_SETTINGS);
+  engine.start("simple", 0);
+  engine.hands.right.active = null;
+  Object.assign(engine.hands.left.active!, { type: "O", rotation: 0, x: 4, y: 4 });
+  const input = controller(engine, { ...DEFAULT_SETTINGS, das: 80, arr: 20 });
+  input.press("KeyA", 0);
+  assert.equal(engine.hands.left.active!.x, 3);
+  input.press("KeyD", 40);
+  assert.equal(engine.hands.left.active!.x, 4);
+  input.update(120);
+  assert.equal(engine.hands.left.active!.x, 5);
+  input.release("KeyD");
+  input.update(140);
+  assert.equal(engine.hands.left.active!.x, 4);
+});
+

@@ -1,85 +1,140 @@
-import { Archive, ArrowDownToLine, RotateCcw, RotateCw } from "lucide-react";
 import type { HandState } from "../game/types";
 import { Keycap } from "./Keycap";
 import { PiecePreview } from "./PiecePreview";
 
-export function PlayerPanel({ state, pressed, onPress, onRelease }: {
+export function PlayerPanel({
+  state,
+  pressed,
+  syncReady,
+  onPress,
+  onRelease
+}: {
   state: HandState;
   pressed: Set<string>;
+  syncReady: boolean;
   onPress: (code: string) => void;
   onRelease: (code: string) => void;
 }) {
   const hand = state.hand;
+  const isLeft = hand === "left";
   const key = (code: string, label: string, wide = false) => (
-    <Keycap key={code} code={code} label={label} hand={hand} pressed={pressed.has(code)} onPress={onPress} onRelease={onRelease} wide={wide} />
+    <Keycap
+      key={code}
+      code={code}
+      label={label}
+      hand={hand}
+      pressed={pressed.has(code)}
+      onPress={onPress}
+      onRelease={onRelease}
+      wide={wide}
+    />
   );
-  return (
-    <aside className={`glass-panel relative overflow-hidden p-4 ${hand === "left" ? "border-t-emerald-300/25" : "border-t-rose-400/25"}`}>
-      <div className="absolute inset-x-8 top-0 h-px" style={{ background: `linear-gradient(90deg,transparent,var(--${hand}),transparent)`, boxShadow: `0 0 16px rgba(var(--${hand}-rgb),.4)` }} />
-      <div className="player-heading mb-4 flex items-start justify-between">
-        <div>
-          <div className="micro-label mb-1">{hand === "left" ? "LEFT HAND" : "RIGHT HAND"}</div>
-          <h2 className="font-display text-[17px] font-bold tracking-[1px]" style={{ color: `var(--${hand})` }}>
-            {hand.toUpperCase()} <span className="ml-1 text-[9px] text-white/30">{hand === "left" ? "/ WASD" : "/ ARROWS"}</span>
-          </h2>
-        </div>
-        <span className="rounded border border-white/10 px-1.5 py-1 font-mono text-[7px] tracking-[1px] text-white/35">{state.locks.toString().padStart(2, "0")} LOCK</span>
-      </div>
 
-      <section className="border-b border-white/[0.07] pb-3">
-        <div className="micro-label mb-1 flex justify-between"><span>NEXT QUEUE</span><span>03</span></div>
-        <div className="flex items-center justify-between gap-1">
-          {state.queue.slice(0, 3).map((type, index) => (
-            <div key={`${type}-${index}`} className={index === 0 ? "flex-1 rounded-lg border border-white/[0.06] bg-black/15" : "flex-1 opacity-45"}>
-              <PiecePreview type={type} hand={hand} small={index > 0} />
+  return (
+    <aside className={`hand-module hand-module-${hand}`} aria-label={isLeft ? "Left hand deck" : "Right hand deck"}>
+      <header className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+        <div className="flex items-center gap-2.5">
+          <span
+            className="h-7 w-[3px] rounded-full"
+            style={{ background: `var(--${hand})` }}
+            aria-hidden="true"
+          />
+          <div>
+            <h2 className="font-display text-[16px] font-bold leading-none tracking-[-0.02em] text-zinc-100">
+              {isLeft ? "LEFT" : "RIGHT"}
+            </h2>
+            <div className="mt-1 font-mono text-[10px] font-medium tracking-[0.06em] text-zinc-400">
+              {isLeft ? "WASD" : "ARROWS"}
+            </div>
+          </div>
+        </div>
+        {syncReady ? (
+          <span
+            className="rounded px-2 py-1 font-mono text-[10px] font-bold tracking-[0.06em] text-zinc-950"
+            style={{ background: `var(--${hand})` }}
+          >
+            SYNC
+          </span>
+        ) : (
+          <div className="text-right leading-none">
+            <div className="font-mono text-[12px] font-semibold tabular-nums text-zinc-200">
+              {state.locks.toString().padStart(2, "0")}
+            </div>
+            <div className="mt-1 font-mono text-[9px] tracking-[0.08em] text-zinc-400">LOCKS</div>
+          </div>
+        )}
+      </header>
+
+      <section>
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="section-label">HOLD</span>
+          <span className="font-mono text-[10px] text-zinc-400">{isLeft ? "E" : "\\"}</span>
+        </div>
+        <div className="recessed-chamber">
+          <PiecePreview type={state.hold} hand={hand} size="md" monochrome={!state.canHold} />
+        </div>
+      </section>
+
+      <section>
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="section-label">NEXT</span>
+          <span className="font-mono text-[10px] text-zinc-400">×4</span>
+        </div>
+        <div className="recessed-chamber mb-1.5">
+          <PiecePreview type={state.queue[0] ?? null} hand={hand} size="lg" />
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          {state.queue.slice(1, 4).map((type, idx) => (
+            <div key={`${type}-${idx}`} className="recessed-chamber opacity-80">
+              <PiecePreview type={type} hand={hand} size="sm" />
             </div>
           ))}
         </div>
       </section>
 
-      <section className="border-b border-white/[0.07] py-3">
-        <div className="micro-label mb-1 flex items-center gap-1.5"><Archive size={10} /> HOLD SLOT</div>
-        <div className="rounded-lg border border-dashed border-white/[0.08] bg-black/10">
-          <PiecePreview type={state.hold} hand={hand} small monochrome={!state.canHold} />
+      <section className="border-t border-white/[0.08] pt-3">
+        <div className="mb-2.5 flex items-center justify-between">
+          <span className="section-label">KEYS</span>
+          <span className="font-mono text-[10px] text-zinc-400">
+            {isLeft ? "Q ↺ · W ↻" : "/ ↺ · ↑ ↻"}
+          </span>
         </div>
-      </section>
-
-      <section className="panel-controls pt-3">
-        <div className="micro-label mb-3">LIVE CONTROL DECK</div>
-        {hand === "left" ? (
-          <>
-            <div className="mb-1.5 flex justify-center">{key("KeyW", "W")}</div>
-            <div className="mb-3 flex justify-center gap-1.5">{key("KeyA", "A")}{key("KeyS", "S")}{key("KeyD", "D")}</div>
-            <div className="grid grid-cols-3 gap-1.5">
-              <ControlLabel icon={<RotateCcw size={9} />} label="CCW">{key("KeyQ", "Q")}</ControlLabel>
-              <ControlLabel icon={<RotateCw size={9} />} label="CW">{key("KeyW", "W")}</ControlLabel>
-              <ControlLabel icon={<Archive size={9} />} label="HOLD">{key("KeyE", "E")}</ControlLabel>
+        {isLeft ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex justify-center gap-1.5">
+              {key("KeyQ", "Q")}
+              {key("KeyW", "W")}
+              {key("KeyE", "E")}
             </div>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1 font-mono text-[6px] tracking-[1px] text-white/25"><ArrowDownToLine size={9} /> HARD DROP</span>
+            <div className="flex justify-center gap-1.5">
+              {key("KeyA", "A")}
+              {key("KeyS", "S")}
+              {key("KeyD", "D")}
+            </div>
+            <div className="mt-0.5 flex items-center justify-between gap-2 pt-1">
+              <span className="font-mono text-[10px] text-zinc-400">HARD DROP</span>
               {key("Space", "SPACE", true)}
             </div>
-          </>
+          </div>
         ) : (
-          <>
-            <div className="mb-1.5 flex justify-center">{key("ArrowUp", "↑")}</div>
-            <div className="mb-3 flex justify-center gap-1.5">{key("ArrowLeft", "←")}{key("ArrowDown", "↓")}{key("ArrowRight", "→")}</div>
-            <div className="grid grid-cols-3 gap-1.5">
-              <ControlLabel icon={<RotateCcw size={9} />} label="CCW">{key("Slash", "/")}</ControlLabel>
-              <ControlLabel icon={<RotateCw size={9} />} label="CW">{key("ArrowUp", "↑")}</ControlLabel>
-              <ControlLabel icon={<Archive size={9} />} label="HOLD">{key("Backslash", "\\")}</ControlLabel>
+          <div className="flex flex-col gap-2">
+            <div className="flex justify-center gap-1.5">
+              {key("Slash", "/")}
+              {key("ArrowUp", "↑")}
+              {key("Backslash", "\\")}
             </div>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1 font-mono text-[6px] tracking-[1px] text-white/25"><ArrowDownToLine size={9} /> HARD DROP</span>
+            <div className="flex justify-center gap-1.5">
+              {key("ArrowLeft", "←")}
+              {key("ArrowDown", "↓")}
+              {key("ArrowRight", "→")}
+            </div>
+            <div className="mt-0.5 flex items-center justify-between gap-2 pt-1">
+              <span className="font-mono text-[10px] text-zinc-400">HARD DROP</span>
               {key("Enter", "ENTER", true)}
             </div>
-          </>
+          </div>
         )}
       </section>
     </aside>
   );
-}
-
-function ControlLabel({ children, icon, label }: { children: React.ReactNode; icon: React.ReactNode; label: string }) {
-  return <div className="flex flex-col items-center gap-1"><span className="flex items-center gap-1 font-mono text-[6px] tracking-[.8px] text-white/25">{icon}{label}</span>{children}</div>;
 }
