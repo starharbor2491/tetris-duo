@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "TETRIS DUO",
   "short_name": "TETRIS DUO",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Dual-hand monochrome Tetris. Two tetrominoes, one shared arena, local saves.",
   "default_locale": "en",
   "icons": {

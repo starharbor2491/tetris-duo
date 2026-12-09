@@ -1,4 +1,4 @@
-import type { HandState } from "../game/types";
+import type { HandState, Rotation } from "../game/types";
 import { Keycap } from "./Keycap";
 import { PiecePreview } from "./PiecePreview";
 
@@ -6,12 +6,14 @@ export function PlayerPanel({
   state,
   pressed,
   syncReady,
+  nextRotation = 0,
   onPress,
   onRelease
 }: {
   state: HandState;
   pressed: Set<string>;
   syncReady: boolean;
+  nextRotation?: Rotation;
   onPress: (code: string) => void;
   onRelease: (code: string) => void;
 }) {
@@ -81,7 +83,7 @@ export function PlayerPanel({
           <span className="font-mono text-[10px] text-zinc-400">×4</span>
         </div>
         <div className="recessed-chamber mb-1.5">
-          <PiecePreview type={state.queue[0] ?? null} hand={hand} size="lg" />
+          <PiecePreview type={state.queue[0] ?? null} hand={hand} rotation={nextRotation} size="lg" />
         </div>
         <div className="grid grid-cols-3 gap-1.5">
           {state.queue.slice(1, 4).map((type, idx) => (

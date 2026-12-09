@@ -12,6 +12,13 @@ import {
   gravityFor,
   matrixFor
 } from "./constants";
+import {
+  boardToGrid,
+  chooseFavorableOrientation,
+  chooseFavorableType,
+  findBestPlacement,
+  pieceBounds
+} from "./favorable";
 import type {
   ActivePiece,
   ClearEffect,
@@ -64,6 +71,7 @@ export class DuoEngine {
   maxCombo = 0;
   stateVersion = 0;
   lastLockCentroid: Record<Hand, GridPoint | null> = { left: null, right: null };
+  nextOrientations: Record<Hand, Rotation> = { left: 0, right: 0 };
   private pieceId = 0;
   private cellId = 0;
   private lastNow = 0;
@@ -72,6 +80,27 @@ export class DuoEngine {
     this.settings = { ...settings };
     this.hands = { left: this.freshHand("left"), right: this.freshHand("right") };
     this.resetModel("title", 0);
+  }
+
+  nextOrientation(hand: Hand): Rotation {
+    return this.nextOrientations[hand];
+  }
+
+  private refreshNextOrientations() {
+    for (const hand of ["left", "right"] as Hand[]) {
+      const nextType = this.hands[hand].queue[0];
+      if (!nextType) {
+        this.nextOrientations[hand] = 0;
+      } else {
+        this.nextOrientations[hand] = chooseFavorableOrientation(
+          this.board,
+          this.width,
+          this.rows,
+          nextType,
+          this.randomSides ? undefined : hand
+        );
+      }
+    }
   }
 
   private freshStats(startedAt: number): Stats {
@@ -230,6 +259,7 @@ export class DuoEngine {
     this.lastNow = now;
     this.clearEffects = [];
     this.events = [];
+    this.refreshNextOrientations();
     this.stateVersion += 1;
     return true;
   }
@@ -254,6 +284,7 @@ export class DuoEngine {
         this.hands[hand].aiNextAt = now + 260;
       }
     }
+    this.refreshNextOrientations();
     this.stateVersion += 1;
   }
 
@@ -301,15 +332,29 @@ export class DuoEngine {
   }
 
   private fillQueue(hand: HandState) {
-    while (hand.queue.length < 5) {
-      if (hand.bag.length === 0) {
-        hand.bag = ["I", "J", "L", "O", "S", "T", "Z"];
-        for (let index = hand.bag.length - 1; index > 0; index -= 1) {
+    const allPieces: PieceType[] = ["I", "J", "L", "O", "S", "T", "Z"];
+    while (hand.queue.length < 4) {
+      if (hand.bag.length <= 3) {
+        const missing = allPieces.filter((type) => !hand.bag.includes(type));
+        for (let index = missing.length - 1; index > 0; index -= 1) {
           const target = Math.floor(Math.random() * (index + 1));
-          [hand.bag[index], hand.bag[target]] = [hand.bag[target], hand.bag[index]];
+          [missing[index], missing[target]] = [missing[target], missing[index]];
         }
+        hand.bag.push(...missing);
       }
-      hand.queue.push(hand.bag.pop()!);
+      const preferredHalf = this.randomSides ? undefined : hand.hand;
+      const chosen = chooseFavorableType(
+        this.board,
+        this.width,
+        this.rows,
+        hand.bag,
+        hand.queue,
+        preferredHalf
+      );
+      const chosenIdx = hand.bag.indexOf(chosen);
+      if (chosenIdx >= 0) hand.bag.splice(chosenIdx, 1);
+      else hand.bag.pop();
+      hand.queue.push(chosen);
     }
   }
 
@@ -318,34 +363,54 @@ export class DuoEngine {
     const type = heldType ?? hand.queue.shift()!;
     this.fillQueue(hand);
     const side = hand.hand;
-    const matrix = matrixFor(type, 0);
-    const half = this.width / 2;
-    const halfStart = side === "left" ? 0 : half;
-    const fixedX = halfStart + Math.floor((half - matrix[0].length) / 2);
-    const x = this.randomSides ? Math.floor(Math.random() * (this.width - matrix[0].length + 1)) : fixedX;
-    const base: ActivePiece = {
-      id: ++this.pieceId,
-      hand: hand.hand,
-      side,
+    const preferredHalf = this.randomSides ? undefined : side;
+    const optimalRotation = chooseFavorableOrientation(
+      this.board,
+      this.width,
+      this.rows,
       type,
-      rotation: 0,
-      x,
-      y: HIDDEN_ROWS - 1,
-      lastGravity: now,
-      lockStarted: null,
-      lockResets: 0,
-      lastAction: "spawn",
-      rotationKick: 0
-    };
+      preferredHalf
+    );
+    const rotationsToTry: Rotation[] = optimalRotation === 0 ? [0] : [optimalRotation, 0];
+
     let spawned = false;
-    for (let offset = 0; offset < HIDDEN_ROWS; offset += 1) {
-      const candidate = { ...base, y: HIDDEN_ROWS - 1 - offset };
-      if (!this.collision(candidate)) {
-        hand.active = candidate;
-        spawned = true;
-        break;
+    for (const rotation of rotationsToTry) {
+      const bounds = pieceBounds(type, rotation);
+      const half = this.width / 2;
+      const halfStart = side === "left" ? 0 : half;
+      const fixedCol = halfStart + Math.floor((half - bounds.width) / 2);
+      const col = this.randomSides
+        ? Math.floor(Math.random() * (this.width - bounds.width + 1))
+        : fixedCol;
+      const x = col - bounds.minX;
+      const startY = HIDDEN_ROWS - bounds.minY;
+      const base: ActivePiece = {
+        id: ++this.pieceId,
+        hand: hand.hand,
+        side,
+        type,
+        rotation,
+        x,
+        y: startY,
+        lastGravity: now,
+        lockStarted: null,
+        lockResets: 0,
+        lastAction: "spawn",
+        rotationKick: 0
+      };
+      for (let offset = 0; offset <= HIDDEN_ROWS; offset += 1) {
+        const y = startY - offset;
+        if (y + bounds.minY < 0) break;
+        const candidate = { ...base, y };
+        if (!this.collision(candidate)) {
+          hand.active = candidate;
+          spawned = true;
+          break;
+        }
       }
+      if (spawned) break;
     }
+
     if (!spawned) {
       hand.active = null;
       if (this.phase === "playing") this.finish("over", now, hand.hand);
@@ -354,6 +419,7 @@ export class DuoEngine {
     hand.canHold = true;
     hand.aiNextAt = now + 150;
     this.chooseAITarget(hand);
+    this.refreshNextOrientations();
     this.stateVersion += 1;
     return true;
   }
@@ -811,42 +877,10 @@ export class DuoEngine {
   private chooseAITarget(hand: HandState) {
     const piece = hand.active;
     if (!piece) return;
-    let bestScore = -Infinity;
-    let bestX = piece.x;
-    let bestRotation: Rotation = piece.rotation;
-    const bounds = this.boardBounds();
-    for (let rotation = 0; rotation < 4; rotation += 1) {
-      for (let x = bounds.min - 3; x <= bounds.max + 1; x += 1) {
-        const candidate = { ...piece, x, rotation: rotation as Rotation };
-        if (this.collision(candidate)) continue;
-        while (!this.collision(candidate, 0, 1)) candidate.y += 1;
-        const simulated = this.board.map((row) => row.map(Boolean));
-        for (const cell of this.cells(candidate)) {
-          if (cell.y >= 0 && cell.y < this.rows) simulated[cell.y][cell.x] = true;
-        }
-        const heights = Array(this.width).fill(0);
-        let holes = 0;
-        let clears = 0;
-        for (let y = 0; y < this.rows; y += 1) {
-          if (simulated[y].every(Boolean)) clears += 1;
-          for (let xIndex = 0; xIndex < this.width; xIndex += 1) {
-            if (simulated[y][xIndex] && !heights[xIndex]) heights[xIndex] = this.rows - y;
-            if (heights[xIndex] && !simulated[y][xIndex]) holes += 1;
-          }
-        }
-        const bumpiness = heights.slice(1).reduce((sum, height, index) => sum + Math.abs(height - heights[index]), 0);
-        const aggregate = heights.reduce((sum, height) => sum + height, 0);
-        const sideBias = hand.hand === "left" ? (x < 4 ? 0.35 : 0) : x >= 4 ? 0.35 : 0;
-        const value = clears * 16 - holes * 9 - bumpiness * 0.45 - aggregate * 0.28 + sideBias + Math.random() * 0.25;
-        if (value > bestScore) {
-          bestScore = value;
-          bestX = x;
-          bestRotation = rotation as Rotation;
-        }
-      }
-    }
-    hand.aiTargetX = bestX;
-    hand.aiTargetRotation = bestRotation;
+    const grid = boardToGrid(this.board, this.width, this.rows);
+    const placement = findBestPlacement(grid, this.width, this.rows, piece.type, this.randomSides ? undefined : hand.hand);
+    hand.aiTargetX = placement.x;
+    hand.aiTargetRotation = placement.rotation;
   }
 
   private updateAI(hand: HandState, now: number) {

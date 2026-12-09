@@ -206,6 +206,7 @@ export default function App() {
             state={game.engine.hands.left}
             pressed={game.pressed}
             syncReady={syncWindow?.hand === "left"}
+            nextRotation={game.engine.nextOrientation("left")}
             onPress={game.virtualPress}
             onRelease={game.virtualRelease}
           />
@@ -313,6 +314,7 @@ export default function App() {
             state={game.engine.hands.right}
             pressed={game.pressed}
             syncReady={syncWindow?.hand === "right"}
+            nextRotation={game.engine.nextOrientation("right")}
             onPress={game.virtualPress}
             onRelease={game.virtualRelease}
           />

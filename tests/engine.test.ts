@@ -196,3 +196,52 @@ test("midair collision emits clink with exact contact points", () => {
   assert(clink.contactPoints && clink.contactPoints.length > 0);
 });
 
+test("favorable generator deals an I piece and spawns it vertically for a 4-row Tetris well", () => {
+  const engine = new DuoEngine(DEFAULT_SETTINGS);
+  engine.start("simple", 0);
+  // Build a 4-row Tetris well in column 9
+  for (let y = 20; y < 24; y += 1) {
+    for (let x = 0; x < 9; x += 1) {
+      engine.board[y][x] = { id: y * 10 + x, hand: "left", lockedAt: 0 };
+    }
+  }
+  engine.hands.right.bag = ["I", "J", "L", "O", "S", "T", "Z"];
+  engine.hands.right.queue = [];
+  engine.hands.right.active = null;
+  engine.hands.left.active = null;
+  // Spawn fresh piece for right hand against the 4-row well
+  engine["spawnPiece"](engine.hands.right, 100);
+  const spawned = engine.hands.right.active!;
+  assert.equal(spawned.type, "I");
+  assert(spawned.rotation === 1 || spawned.rotation === 3, `Expected vertical I rotation, got ${spawned.rotation}`);
+});
+
+test("favorable spawning pre-rotates pieces to fit board cavities without creating holes", () => {
+  const engine = new DuoEngine(DEFAULT_SETTINGS);
+  engine.start("simple", 0);
+  engine.hands.left.active = null;
+  engine.hands.right.active = null;
+  // Create a 1-wide, 2-deep notch at column 4 with a flat bottom on row 23 (T pointing down = rotation 2 clears row 23 + row 22!)
+  for (let x = 0; x < 10; x += 1) {
+    if (x !== 4) engine.board[23][x] = { id: 100 + x, hand: "left", lockedAt: 0 };
+    if (x < 3 || x > 5) engine.board[22][x] = { id: 200 + x, hand: "left", lockedAt: 0 };
+  }
+  engine.hands.left.queue = ["T", "O", "I", "L"];
+  engine["spawnPiece"](engine.hands.left, 200);
+  const spawned = engine.hands.left.active!;
+  assert.equal(spawned.type, "T");
+  assert.equal(spawned.rotation, 2);
+});
+
+test("favorable spawning starts with hole-free flat pieces in canonical orientation on an empty board", () => {
+  const engine = new DuoEngine(DEFAULT_SETTINGS);
+  engine.start("simple", 0);
+  const left = engine.hands.left.active!;
+  const right = engine.hands.right.active!;
+  assert(!["S", "Z"].includes(left.type), `Unexpected hole-creating opener ${left.type}`);
+  assert(!["S", "Z"].includes(right.type), `Unexpected hole-creating opener ${right.type}`);
+  assert.equal(left.rotation, 0);
+  assert.equal(right.rotation, 0);
+});
+
+

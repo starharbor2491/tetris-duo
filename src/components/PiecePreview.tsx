@@ -1,18 +1,21 @@
 import { matrixFor } from "../game/constants";
-import type { Hand, PieceType } from "../game/types";
+import type { Hand, PieceType, Rotation } from "../game/types";
 
 export function PiecePreview({
   type,
   hand,
+  rotation = 0,
   size = "md",
   monochrome = false
 }: {
   type: PieceType | null;
   hand: Hand;
+  rotation?: Rotation;
   size?: "lg" | "md" | "sm";
   monochrome?: boolean;
 }) {
   const heightClass = size === "lg" ? "h-[58px]" : size === "md" ? "h-[44px]" : "h-[34px]";
+  const maxBoxHeight = size === "lg" ? 48 : size === "md" ? 36 : 26;
   if (!type) {
     return (
       <div className={`grid ${heightClass} place-items-center font-mono text-[10px] font-medium tracking-[0.14em] text-zinc-600`}>
@@ -21,7 +24,7 @@ export function PiecePreview({
     );
   }
 
-  const matrix = matrixFor(type, 0);
+  const matrix = matrixFor(type, rotation);
   const cells: { x: number; y: number }[] = [];
   matrix.forEach((row, y) =>
     row.forEach((value, x) => {
@@ -32,9 +35,10 @@ export function PiecePreview({
   const maxX = Math.max(...cells.map((cell) => cell.x));
   const minY = Math.min(...cells.map((cell) => cell.y));
   const maxY = Math.max(...cells.map((cell) => cell.y));
-  const cellPx = size === "lg" ? 14 : size === "md" ? 11 : 9;
   const cols = maxX - minX + 1;
   const rows = maxY - minY + 1;
+  const baseCellPx = size === "lg" ? 14 : size === "md" ? 11 : 9;
+  const cellPx = Math.max(6, Math.min(baseCellPx, Math.floor((maxBoxHeight - (rows - 1) * 2) / rows)));
 
   return (
     <div className={`grid ${heightClass} place-items-center`} aria-label={`${type} tetromino`}>
